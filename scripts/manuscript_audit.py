@@ -65,6 +65,27 @@ ANONYMITY_PATTERNS = (
     ("funding or grant text", re.compile(r"\b(?:grant (?:number|no\.?|#)|funded by|supported by)\b", re.I)),
 )
 
+# BibTeX render hygiene — citation verification has two layers: identity/support
+# (Stage 5, Crossref) and render correctness (Stage 1, here). A `.bib` working-note
+# field is a deterministic defect: bibliography styles such as elsarticle-num.bst
+# append `note` straight onto the journal name with no separator, printing internal
+# notes into the rendered References. [source: 2026-12-05 wav-waiting bib-note leak]
+BIB_NOTE_FIELD_PATTERN = re.compile(
+    r"^\s*(note|annote|annotation)\s*=\s*(.+)$", re.IGNORECASE
+)
+VENUE_NOTE_GLUE_PATTERN = re.compile(
+    r"\b(?:Journal|Proceedings|Transactions|Research|Operations|Geography|Letters|"
+    r"Management|Review|Science|Systems|Policy|Part\s+[A-Z])"
+    r"(?:\s+(?:of|on|in|and|for|the|Part\s+[A-Z]|[A-Z][a-z]+)){0,5}"
+    r"[a-z][A-Z][a-z]{3,}"
+)
+WORKING_NOTE_PHRASE_PATTERN = re.compile(
+    r"\b(?:used\s+only\s+as|method-heavy|conceptual\s+background\s+on|"
+    r"demand-weighted|see\s+\w+\s+summaries\s+for|paired\s+ride\s+requests|"
+    r"analysis\s+of\s+\d[\d,]*\s+paired)\b",
+    re.IGNORECASE,
+)
+
 
 def read_manuscript(path: Path) -> str:
     if path.suffix.lower() == ".docx":
@@ -189,6 +210,93 @@ def extract_latex_project_integrity(
         "missing_bibliographies": missing_bibliographies,
         "citation_keys": citation_keys,
         "undefined_citation_keys": sorted(set(citation_keys) - bib_keys) if resolved_bibs else [],
+    }
+
+
+def extract_bib_hygiene(
+    raw: str,
+    base_dir: Path | None,
+    bib_paths: list[Path] | None = None,
+    rendered_text_path: Path | None = None,
+) -> dict[str, Any]:
+    """Layer-2 citation check: BibTeX render hygiene.
+
+    Deterministic and local-only. Two independent signals:
+      (a) forbidden working-note fields in .bib (`note`/`annote`/`annotation`) —
+          a hard defect, since many bst styles print them into References;
+      (b) venue+note concatenation or leaked note phrases in a rendered-text
+          artifact (.bbl or extracted PDF text), when supplied — a lead that
+          confirms the defect reached the output.
+    """
+    empty = {
+        "checked": False,
+        "bib_files": [],
+        "forbidden_note_fields": [],
+        "rendered_leaks": [],
+    }
+    paths = list(bib_paths or [])
+    if base_dir is not None:
+        source = re.sub(r"(?m)(?<!\\)%.*$", "", raw)
+        for group in re.findall(r"\\bibliography\s*\{([^{}]+)\}", source, re.I):
+            for value in group.split(","):
+                resolved = _resolve_dependency(base_dir, value.strip(), (".bib",))
+                if resolved is not None and resolved not in paths:
+                    paths.append(resolved)
+    if not paths and rendered_text_path is None:
+        return empty
+
+    forbidden: list[dict[str, Any]] = []
+    seen_files: set[str] = set()
+    for bib_path in paths:
+        try:
+            bib_text = bib_path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        seen_files.add(bib_path.name)
+        current_key = ""
+        for lineno, line in enumerate(bib_text.splitlines(), 1):
+            key_match = re.match(r"@\w+\s*\{\s*([^,\s]+)\s*,", line)
+            if key_match:
+                current_key = key_match.group(1)
+            if line.lstrip().startswith("%"):
+                continue
+            field_match = BIB_NOTE_FIELD_PATTERN.match(line)
+            if not field_match:
+                continue
+            value = field_match.group(2).strip()
+            if value in {"{}", '""', "''"}:
+                continue
+            forbidden.append(
+                {
+                    "file": bib_path.name,
+                    "line": lineno,
+                    "entry": current_key,
+                    "field": field_match.group(1),
+                    "value": re.sub(r"\s+", " ", value)[:90],
+                }
+            )
+
+    rendered_leaks: list[dict[str, str]] = []
+    if rendered_text_path is not None and rendered_text_path.is_file():
+        rendered = rendered_text_path.read_text(encoding="utf-8", errors="replace")
+        for pattern, label in (
+            (VENUE_NOTE_GLUE_PATTERN, "venue+note concatenation"),
+            (WORKING_NOTE_PHRASE_PATTERN, "raw working-note phrase"),
+        ):
+            for match in pattern.finditer(rendered):
+                start = max(0, match.start() - 30)
+                end = min(len(rendered), match.end() + 50)
+                snippet = re.sub(r"\s+", " ", rendered[start:end]).strip()
+                rendered_leaks.append(
+                    {"kind": label, "snippet": snippet[:140]}
+                )
+        seen_files.add(f"rendered:{rendered_text_path.name}")
+
+    return {
+        "checked": bool(seen_files),
+        "bib_files": sorted(f for f in seen_files if not f.startswith("rendered:")),
+        "forbidden_note_fields": forbidden,
+        "rendered_leaks": rendered_leaks,
     }
 
 
@@ -334,6 +442,8 @@ def analyze(
     anonymous: bool = False,
     base_dir: Path | None = None,
     semantic_raw: str | None = None,
+    bib_paths: list[Path] | None = None,
+    rendered_text_path: Path | None = None,
 ) -> dict[str, Any]:
     content = raw if semantic_raw is None else semantic_raw
     text = visible_text(content, suffix)
@@ -346,6 +456,11 @@ def analyze(
         extract_latex_project_integrity(raw, base_dir, content)
         if suffix.lower() == ".tex"
         else extract_latex_project_integrity("", None)
+    )
+    bib_hygiene = (
+        extract_bib_hygiene(raw, base_dir, bib_paths, rendered_text_path)
+        if suffix.lower() == ".tex"
+        else {"checked": False, "bib_files": [], "forbidden_note_fields": [], "rendered_leaks": []}
     )
 
     strong_claims: dict[str, dict[str, Any]] = {}
@@ -419,9 +534,23 @@ def analyze(
         warnings.append(
             f"Detected {len(anonymity_risks)} potential anonymity leak type(s); review manually."
         )
+    if bib_hygiene["forbidden_note_fields"]:
+        items = ", ".join(
+            f"{item['file']}:{item['line']} ({item['entry']}.{item['field']})"
+            for item in bib_hygiene["forbidden_note_fields"]
+        )
+        warnings.append(
+            "BibTeX working-note fields will be printed into References by many "
+            f"bst styles — strip them: {items}"
+        )
+    if bib_hygiene["rendered_leaks"]:
+        warnings.append(
+            f"Detected {len(bib_hygiene['rendered_leaks'])} possible rendered-reference "
+            "note leak(s); confirm against the supplied .bbl / PDF text."
+        )
 
     return {
-        "schema_version": "0.3.0",
+        "schema_version": "0.4.0",
         "summary": {
             "characters": len(content),
             "approx_words": len(re.findall(r"\b\w+\b", text)),
@@ -437,6 +566,7 @@ def analyze(
         "section_vocabulary": dict(section_tokens.most_common(12)),
         "figure_table_integrity": float_integrity,
         "latex_project_integrity": project_integrity,
+        "bib_render_hygiene": bib_hygiene,
         "anonymity_check": {"enabled": anonymous, "risks": anonymity_risks},
         "warnings": warnings,
         "interpretation_note": (
@@ -511,6 +641,30 @@ def markdown_report(path: Path, result: dict[str, Any]) -> str:
                 + (", ".join(project["undefined_citation_keys"]) or "None"),
             ]
         )
+    hygiene = result.get("bib_render_hygiene", {})
+    if hygiene.get("checked"):
+        lines.extend(
+            [
+                "",
+                "## BibTeX Render Hygiene (citation layer 2)",
+                "",
+                "- Bib files checked: "
+                + (", ".join(hygiene["bib_files"]) or "None"),
+                "- Forbidden working-note fields: "
+                + (str(len(hygiene["forbidden_note_fields"]))),
+            ]
+        )
+        for item in hygiene["forbidden_note_fields"]:
+            lines.append(
+                f"  - `{item['file']}:{item['line']}` entry `{item['entry']}` "
+                f"has `{item['field']}`: {item['value']}"
+            )
+        lines.append(
+            "- Rendered-reference note leaks: "
+            + (str(len(hygiene["rendered_leaks"])) if hygiene["rendered_leaks"] else "None")
+        )
+        for item in hygiene["rendered_leaks"][:5]:
+            lines.append(f"  - {item['kind']}: `{item['snippet']}`")
     anonymity = result["anonymity_check"]
     if anonymity["enabled"]:
         lines.extend(["", "## Anonymization Warnings", ""])
@@ -533,9 +687,21 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-excerpts", type=int, default=2)
     parser.add_argument("--anonymous", action="store_true", help="Report common identity-leak patterns")
     parser.add_argument(
+        "--bib",
+        type=Path,
+        nargs="*",
+        default=[],
+        help="Explicit .bib file(s) to audit for working-note fields (auto-detected from \\bibliography when omitted)",
+    )
+    parser.add_argument(
+        "--rendered-text",
+        type=Path,
+        help="A .bbl or pdftotext-extracted References text to scan for rendered note leaks",
+    )
+    parser.add_argument(
         "--strict",
         action="store_true",
-        help="Exit 1 on deterministic integrity defects; semantic warnings do not fail",
+        help="Exit 1 on deterministic integrity defects (including .bib note fields); semantic warnings do not fail",
     )
     return parser
 
@@ -545,6 +711,7 @@ def strict_issue_count(result: dict[str, Any]) -> int:
     floats = result["figure_table_integrity"]
     project = result["latex_project_integrity"]
     anonymity = result["anonymity_check"]
+    hygiene = result.get("bib_render_hygiene", {})
     return (
         summary["unfinished_markers"]
         + floats["missing_label_count"]
@@ -555,7 +722,12 @@ def strict_issue_count(result: dict[str, Any]) -> int:
         + len(project["missing_bibliographies"])
         + len(project["undefined_citation_keys"])
         + len(anonymity["risks"])
+        + len(hygiene.get("forbidden_note_fields", []))
     )
+    # Note: rendered_leaks are regex-based leads, not deterministic defects, so
+    # they do NOT trip --strict on their own. A .bib note field (deterministic)
+    # is the hard blocker; a rendered leak corroborates it and is escalated to a
+    # Major finding by the reviewer per workflow.md / ironrules.md #13.
 
 
 def main() -> int:
@@ -573,6 +745,8 @@ def main() -> int:
         anonymous=args.anonymous,
         base_dir=args.manuscript.resolve().parent,
         semantic_raw=semantic_raw,
+        bib_paths=args.bib or None,
+        rendered_text_path=args.rendered_text,
     )
     if args.format == "json":
         print(json.dumps(result, ensure_ascii=False, indent=2))

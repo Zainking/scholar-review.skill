@@ -12,13 +12,29 @@ prose throughout.
 2. If a Markdown/LaTeX/text manuscript is supplied and tool execution is
    available, run the local deterministic audit:
    ```
-   python3 scripts/manuscript_audit.py <manuscript> --format markdown
+   python3 scripts/manuscript_audit.py <manuscript> --format markdown --strict \
+       --bib <*.bib> [--rendered-text <refs.txt>]
    ```
-   Use its findings as **leads, not verdicts**. It detects structure, strong
-   claims, RQ/contribution markers, evidence markers, figure/table labels, and
-   unfinished text, entirely locally.
+   Pass the manuscript's `.bib` explicitly when it exists; `--rendered-text` is
+   optional (a `.bbl` or `pdftotext`-extracted References section) and confirms
+   layer-2 leaks reached the output. A non-zero `--strict` exit on a
+   deterministic defect (including a `.bib` working-note field) is a **blocker**:
+   fix it and re-audit before reviewing. Use all other findings as **leads, not
+   verdicts**. It detects structure, strong claims, RQ/contribution markers,
+   evidence markers, figure/table labels, unfinished text, and BibTeX render
+   hygiene, entirely locally (no network).
+   **Citation verification is two layers — both are mandatory:** identity and
+   support (Stage 5, Crossref / primary sources) and render correctness (this
+   stage: `.bib` working-note fields and venue+note concatenation in the
+   rendered References). Completing only Stage 5 does NOT clear the citation
+   audit. A `.bib` `note`/`annote`/`annotation` field or a venue+note glue in the
+   References is a Major finding; never write "references verified / audit
+   clean" while one is present or unverified.
+   [source: 2026-12-05 wav-waiting bib-note leak — a `note` field printed into
+   journal names by elsarticle-num.bst survived two full reviews]
 3. Structural extraction: abstract / intro / methods / results / discussion /
-   figures & tables / references. Mark `MISSING: <name>` silently.
+   figures & tables / references. Mark `MISSING: <name>` silently. If a `.bbl`
+   or extracted References text is available, scan it for note leaks per step 2.
 4. Medical exclusion check (hard constraint #1). Stop if medical.
 
 ## Stage 2 — Frontier

@@ -49,10 +49,17 @@ carries a `[source: ...]` tag so the provenance of every principle stays auditab
    depends on it is removed or qualified.
 7. **Output is Markdown only.** One `.md` deliverable. No docx, no companion
    files, no internal report blocks. See `references/output-contract.md`.
+8. **Two-layer citation verification.** Reference checking is (a) identity /
+   support against primary sources and (b) render correctness of the BibTeX
+   output. Both are mandatory; passing (a) alone never clears the citation
+   audit. A `.bib` `note`/`annote`/`annotation` field or venue+note concatenation
+   in the rendered References is a Major finding and must be reported, never
+   silently waved through as "citations verified". [source: 2026-12-05
+   wav-waiting bib-note leak]
 
 ## Iron rules (load `references/ironrules.md` for the full set)
 
-The eleven rules most likely to change a verdict:
+The rules most likely to change a verdict:
 
 1. Name one **primary contribution type** before evaluating prose. Keep
    contribution form, research area, research tradition, and venue as four
@@ -121,11 +128,13 @@ use the **general empirical/measurement** path — do not force a mainline.
 
 Full review runs six stages (details in `workflow.md`):
 
-1. **Preflight** — privacy gate, local deterministic audit (`scripts/manuscript_audit.py`)
+1. **Preflight** — privacy gate, local deterministic audit (`scripts/manuscript_audit.py`
+   with `--bib` and optional `--rendered-text`; two-layer citation gate: structure
+   + BibTeX render hygiene)
 2. **Frontier** — build the field map independently of the paper's novelty story
 3. **Claim–evidence** — four-axis separation, contribution contracts, inline anchors
 4. **Panel** — role-separated reviewers, preserve disagreement, no averaging
-5. **Verify** — citation identity/publication/support checks
+5. **Verify** — citation identity/publication/support checks (layer 1; layer 2 render hygiene already gated in Preflight)
 6. **Silent QA → deliver** — one Markdown file
 
 ## Deliverable
@@ -137,7 +146,7 @@ dumps, or decision hints into the file — those stay in chat if asked.
 
 ## References
 
-- `references/ironrules.md` — the 12 core reasoning rules and their sources
+- `references/ironrules.md` — the core reasoning rules and their sources
 - `references/workflow.md` — six-stage orchestration
 - `references/method-lenses.md` — qualitative / quantitative / design / systems / field / simulation / review lenses
 - `references/mainline-routing.md` — mainline detection, default lenses, hard gates, venue tiers

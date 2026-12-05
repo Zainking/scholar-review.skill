@@ -3,7 +3,7 @@
 Every rule carries its origin. These are the principles that survived translation
 from three review traditions; they override habit and flourish when they conflict.
 
-## The 12 rules
+## The 13 rules
 
 1. **One primary contribution, four separate axes.** Name the primary
    contribution type before evaluating prose. Keep contribution form, research
@@ -64,6 +64,15 @@ from three review traditions; they override habit and flourish when they conflic
     no decision-prediction text, no status inflation, cross-review overlap < 35%.
     These checks run in the loop and never appear in the deliverable.
     [source: nature-review-studio adversarial-checklist.md §A–D]
+
+13. **Citation verification is two layers.** Identity/support (Crossref, Stage 5)
+    and render correctness (BibTeX output, Stage 1) are independent gates. A
+    `.bib` `note`/`annote`/`annotation` field, or venue+note concatenation in the
+    rendered References, is a Major finding. Never report "audit clean" or
+    "references verified" while such a defect is present or unchecked — passing
+    the Crossref layer does not imply the render layer passed.
+    [source: 2026-12-05 wav-waiting bib-note leak — elsarticle-num.bst appended
+    six internal `note` fields onto journal names; two full reviews missed it]
 
 ## Prohibited moves (all sources agree)
 

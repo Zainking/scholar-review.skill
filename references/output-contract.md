@@ -78,6 +78,16 @@ Follow the language of the user's request unless explicitly overridden. Chinese
 requests return Chinese reviews; English requests return English reviews. Keep
 technical terms (p-value, n=, Figure, KEV, EPSS, AUC etc.) in English.
 
+## Citation-audit disclosure
+
+In the Scope and limitations section, state the outcome of **both** citation
+layers: identity/support verification (Stage 5) and BibTeX render hygiene
+(Stage 1). If any `.bib` working-note field (`note` / `annote` / `annotation`) or
+venue+note concatenation was found — or if the `.bib` / rendered References could
+not be checked — disclose it there and carry it as at least a Major concern in a
+reviewer block. The phrases "references verified" and "audit clean" are forbidden
+while a layer-2 defect is present, unresolved, or unverified.
+
 ## Delivery check
 
 Before finishing: confirm the file exists, report its absolute path, and state only
