@@ -1,0 +1,71 @@
+# Workflow — six-stage orchestration
+
+[source: paper-review.skill §four-phase process (stages 2–5) + nature-review-studio workflow.md (stages 1, 6) + hci-paper-writing SKILL.md (preflight, privacy)]
+
+Run all six stages for a full review. For a focused request, run the relevant
+stages and state the scope explicitly. Keep evidence notes separate from final
+prose throughout.
+
+## Stage 1 — Preflight
+
+1. Privacy gate from SKILL.md hard constraint #4. State local vs external.
+2. If a Markdown/LaTeX/text manuscript is supplied and tool execution is
+   available, run the local deterministic audit:
+   ```
+   python3 scripts/manuscript_audit.py <manuscript> --format markdown
+   ```
+   Use its findings as **leads, not verdicts**. It detects structure, strong
+   claims, RQ/contribution markers, evidence markers, figure/table labels, and
+   unfinished text, entirely locally.
+3. Structural extraction: abstract / intro / methods / results / discussion /
+   figures & tables / references. Mark `MISSING: <name>` silently.
+4. Medical exclusion check (hard constraint #1). Stop if medical.
+
+## Stage 2 — Frontier
+
+Build the field map **independently of the paper's own novelty narrative**.
+See `frontier-citations.md`. Produce a `frontier_<subfield>.md` note (this is an
+evidence note, not a user-facing deliverable — share only in authorized context).
+
+## Stage 3 — Claim–evidence analysis
+
+1. Detect mainline (eye-tracking / gig / UAV / general) → load `mainline-routing.md`.
+2. Name one primary contribution; keep the four axes separate.
+3. For each contribution, assess four things [source: paper-review.skill Phase 2]:
+   - **Novelty**: what differs from closest work? Similar terminology ≠ equivalence.
+   - **Necessity**: does the benefit justify the added complexity (accuracy,
+     compute, data, usability, scope together)?
+   - **Support**: do tables, derivations, conditions support the stated claim?
+   - **Isolation**: do ablations isolate the mechanism, or do architecture, data,
+     and optimization change together?
+4. Bind each material concern to a `claim_pointer` + `evidence_pointer`. Use
+   exact table/figure/section references and numbers. For conceptual concerns,
+   identify the assumption or derivation instead of forcing a numeric comparison.
+
+## Stage 4 — Panel review
+
+Load `method-lenses.md` and `reviewer-panel.md`. Select 2–5 role-separated
+reviewers appropriate to the paper's contribution types and tradition. Do not
+add generic reviewers whose checklists do not fit. Collect each reviewer's report
+before synthesis; preserve disagreement. No acceptance probability.
+
+## Stage 5 — Verify
+
+Load `frontier-citations.md` §Reference verification. Check every external
+reference against a primary source. Omit unverifiable references and qualify
+dependent critiques. Check that each material weakness has traceable evidence.
+
+## Stage 6 — Silent QA → deliver
+
+Run the silent adversarial checklist (iron rule 12) and the bounded revision
+band. Then write exactly one Markdown deliverable per `output-contract.md`.
+Internal checks, claim–evidence dumps, coverage notes, and decision hints never
+enter the file — report them in chat only if the user asks.
+
+## Failure handling
+
+- Empty/unreadable manuscript → report error, do not produce a review.
+- Conflicting user-provided reviewer report → note in chat, do not surface in file.
+- Requested medical topic → stop per hard constraint #1.
+- No independent ground truth for a UAV-swarm metric → refuse to review on those
+  terms per `mainline-routing.md`.
