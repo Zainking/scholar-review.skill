@@ -682,7 +682,7 @@ def markdown_report(path: Path, result: dict[str, Any]) -> str:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("manuscript", type=Path, help="Path to a .docx, .md, .tex, or .txt manuscript")
+    parser.add_argument("manuscript", type=Path, nargs="?", default=None, help="Path to a .docx, .md, .tex, or .txt manuscript")
     parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
     parser.add_argument("--max-excerpts", type=int, default=2)
     parser.add_argument("--anonymous", action="store_true", help="Report common identity-leak patterns")
@@ -703,6 +703,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Exit 1 on deterministic integrity defects (including .bib note fields); semantic warnings do not fail",
     )
+    parser.add_argument("--self-test", action="store_true", help="Run offline positive + negative preflight self-tests")
     return parser
 
 
@@ -730,8 +731,82 @@ def strict_issue_count(result: dict[str, Any]) -> int:
     # Major finding by the reviewer per workflow.md / ironrules.md #13.
 
 
+def self_test() -> int:
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="sr_audit_test_") as td:
+        root = Path(td)
+        # 1. Clean LaTeX project -> 0 strict issues
+        (root / "fig1.pdf").write_bytes(b"%PDF-1.4\n")
+        (root / "refs.bib").write_text(
+            "@article{smith2025,\n  author={Smith, J.},\n  title={Clean},\n  journal={CHI},\n  year={2025}\n}\n",
+            encoding="utf-8",
+        )
+        ok_tex = root / "ok.tex"
+        ok_tex.write_text(
+            r"\documentclass{article}" "\n"
+            r"\begin{document}" "\n"
+            r"\section{Introduction}" "\n"
+            r"How does gaze drift affect review accuracy? We contribute a benchmark \cite{smith2025}, shown in Figure~\ref{fig:one}." "\n"
+            r"\begin{figure}\includegraphics{fig1.pdf}\caption{Result.}\label{fig:one}\end{figure}" "\n"
+            r"\bibliography{refs}" "\n"
+            r"\end{document}" "\n",
+            encoding="utf-8",
+        )
+        res_ok = analyze(
+            read_manuscript(ok_tex),
+            ".tex",
+            2,
+            anonymous=True,
+            base_dir=root,
+            semantic_raw=expand_latex_inputs(ok_tex),
+        )
+        assert strict_issue_count(res_ok) == 0, res_ok
+
+        # 2. Defective LaTeX project -> catches TODO, missing float label/caption, undefined ref/cite, missing graphic/input, .bib note, and anonymity leak
+        (root / "bad.bib").write_text(
+            "@article{k2025,\n  author={K.},\n  note={Working note leaked into bib}\n}\n",
+            encoding="utf-8",
+        )
+        bad_tex = root / "bad.tex"
+        bad_tex.write_text(
+            r"\section{Intro}" "\n"
+            r"TODO: finish paragraph. In our previous work https://github.com/jane-doe/secret we proved causal superiority \cite{ghost2026}." "\n"
+            r"See Figure~\ref{fig:missing} and \input{missing_sec.tex}." "\n"
+            r"\begin{figure}\includegraphics{missing_plot.pdf}\end{figure}" "\n"
+            r"\bibliography{bad}" "\n",
+            encoding="utf-8",
+        )
+        res_bad = analyze(
+            read_manuscript(bad_tex),
+            ".tex",
+            2,
+            anonymous=True,
+            base_dir=root,
+            semantic_raw=expand_latex_inputs(bad_tex),
+        )
+        assert res_bad["summary"]["unfinished_markers"] >= 1, res_bad["summary"]
+        assert res_bad["figure_table_integrity"]["missing_label_count"] >= 1, res_bad["figure_table_integrity"]
+        assert res_bad["figure_table_integrity"]["missing_caption_count"] >= 1, res_bad["figure_table_integrity"]
+        assert "fig:missing" in res_bad["figure_table_integrity"]["undefined_float_references"], res_bad["figure_table_integrity"]
+        assert res_bad["latex_project_integrity"]["missing_inputs"], res_bad["latex_project_integrity"]
+        assert res_bad["latex_project_integrity"]["missing_graphics"], res_bad["latex_project_integrity"]
+        assert "ghost2026" in res_bad["latex_project_integrity"]["undefined_citation_keys"], res_bad["latex_project_integrity"]
+        assert res_bad["bib_render_hygiene"]["forbidden_note_fields"], res_bad["bib_render_hygiene"]
+        assert res_bad["anonymity_check"]["risks"], res_bad["anonymity_check"]
+        assert strict_issue_count(res_bad) >= 7, strict_issue_count(res_bad)
+
+    print("self-test ok: clean LaTeX preflight (0 strict issues) and all 8 integrity/bib-note/anonymity defect detectors verified")
+    return 0
+
+
 def main() -> int:
-    args = build_parser().parse_args()
+    parser = build_parser()
+    args = parser.parse_args()
+    if args.self_test:
+        return self_test()
+    if args.manuscript is None:
+        parser.error("the following arguments are required: manuscript (or pass --self-test)")
     if args.max_excerpts < 1:
         raise SystemExit("--max-excerpts must be at least 1")
     raw = read_manuscript(args.manuscript)
