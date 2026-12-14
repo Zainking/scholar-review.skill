@@ -94,7 +94,7 @@ dependent critiques. Check that each material weakness has traceable evidence.
 
 ## Stage 6 — Silent QA → deliver
 
-Run the silent adversarial checklist (iron rule 12) and the bounded revision
+Run the silent adversarial checklist (IR-12) and the bounded revision
 band. Then write exactly one Markdown deliverable per `output-contract.md`.
 Internal checks, claim–evidence dumps, coverage notes, and decision hints never
 enter the file — report them in chat only if the user asks.
