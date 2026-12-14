@@ -65,6 +65,27 @@ reviewers appropriate to the paper's contribution types and tradition. Do not
 add generic reviewers whose checklists do not fit. Collect each reviewer's report
 before synthesis; preserve disagreement. No acceptance probability.
 
+**Isolation, executed (2026-12-14).** The panel used to be "role-separated" only
+in wording: one context played every role, so every reviewer had already read the
+others' conclusions and converged. Fix the execution, not the vocabulary:
+
+1. If the environment exposes a subagent/delegation tool, spawn **one agent per
+   reviewer**. Each agent receives only the shared intake and the manuscript. It
+   must not receive another reviewer's report, the meta-review, or the chat
+   history — write its prompt self-contained for exactly that reason.
+2. Have each agent write its report to `verification/panel/<reviewer_id>.md`
+   following the per-reviewer contract in `reviewer-panel.md`. Do not summarise
+   inside the prompt; let the file be the artifact.
+3. Read all panel files **only after all are written**, then synthesise. A
+   disagreement that survives isolation is a finding; a disagreement produced by
+   shared context is noise.
+4. If no delegation tool exists, run the lenses sequentially and say so in the
+   deliverable — `role-separated, not statistically independent`. Never describe
+   a sequential simulation as multiple reviewers.
+5. Cost discipline: 2–3 reviewers is the default; add a fourth only for
+   human-subjects, sensitive data, or deployment, per `reviewer-panel.md`. A
+   five-agent panel is reserved for a submission-blocking decision.
+
 ## Stage 5 — Verify
 
 Load `frontier-citations.md` §Reference verification. Check every external
