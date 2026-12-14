@@ -86,6 +86,17 @@ The rules most likely to change a verdict:
 11. Silent QA runs on every output: no fabricated fact, no invented identity,
     no decision-prediction text, no status inflation. These checks never appear
     in the deliverable.
+12. **Never pipe a gate's output** (2026-12-14). `cmd | head` / `| grep` / `| tail`
+    return the *last* command's status, so `manuscript_audit.py`'s non-zero exit
+    becomes the pager's `exit 0` and a clean report is assumed. Capture first, then
+    filter:
+    ```bash
+    out=$(python3 scripts/manuscript_audit.py <manuscript> 2>&1); rc=$?
+    printf '%s\n' "$out" | tail -20
+    [ "$rc" -eq 0 ] || exit "$rc"
+    ```
+    Any pipeline needs `setopt pipefail` (zsh). In the 2026-12-14 sandbox walkthrough
+    two real gate failures read as "exits 0" for exactly this reason.
 
 ## Mode routing
 
