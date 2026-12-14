@@ -25,8 +25,11 @@ import re
 import sys
 import tempfile
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
+
+SKILL_DIR = Path(__file__).resolve().parent.parent
 
 ALL_ASSIST_RULES = (
     "HC-4", "HC-5", "HC-8",
@@ -328,38 +331,135 @@ def format_markdown(payload: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def handle_issue_cli(args: argparse.Namespace, skill_dir: Path = SKILL_DIR) -> int | None:
+    p = skill_dir / ".local" / "script-issues.jsonl"
+    rows = [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()] if p.is_file() else []
+    if getattr(args, "report_issue", False):
+        if not (args.issue_rule and args.issue_kind and args.repro):
+            print("error: --report-issue requires --issue-rule, --issue-kind, and --repro", file=sys.stderr)
+            return 2
+        iid = f"ISS-{len(rows) + 1:03d}"
+        rows.append({
+            "id": iid,
+            "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "skill": "scholar-review",
+            "script": "scripts/assist_review.py",
+            "rule_id": args.issue_rule,
+            "kind": args.issue_kind,
+            "minimal_repro": args.repro.strip(),
+            "suggested_fix": (args.fix or "").strip(),
+            "status": "open",
+            "resolved_at": None,
+            "resolution": None,
+        })
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+        fp = sum(1 for r in rows if r.get("rule_id") == args.issue_rule and r.get("kind") == "false_positive")
+        print(f"logged {iid} -> {p}")
+        if fp >= 2:
+            print(f"[DOWNGRADE-CANDIDATE] {args.issue_rule} has {fp} false_positive tickets; consider ASSIST -> HUMAN.")
+        return 0
+    if getattr(args, "resolve_issue", None):
+        for r in rows:
+            if r.get("id") == args.resolve_issue:
+                r["status"] = "resolved"
+                r["resolved_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                r["resolution"] = (args.resolution or "resolved").strip()
+                p.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows), encoding="utf-8")
+                print(f"resolved {args.resolve_issue}")
+                return 0
+        print(f"error: issue {args.resolve_issue} not found", file=sys.stderr)
+        return 1
+    if getattr(args, "list_issues", False):
+        shown = rows if getattr(args, "all_issues", False) else [r for r in rows if r.get("status") == "open"]
+        for r in shown:
+            print(f"[{r['status']}] {r['id']} {r['rule_id']} ({r['kind']}): {r['minimal_repro']}")
+        print(f"-- {len(shown)} issue(s)")
+        return 0
+    return None
+
+
 def self_test() -> int:
     missing = [r for r in ALL_ASSIST_RULES if r not in HANDLERS]
-    assert not missing, missing
+    assert not missing and len(HANDLERS) == 11, (missing, len(HANDLERS))
+
+    ir_p = SKILL_DIR / "references" / "ironrules.md"
+    if ir_p.is_file():
+        bound = set(re.findall(r"scripts/assist_review\.py#([A-Za-z0-9_-]+)", ir_p.read_text(encoding="utf-8")))
+        assert bound == set(HANDLERS.keys()), (bound, set(HANDLERS.keys()))
 
     with tempfile.TemporaryDirectory() as td:
         p = Path(td)
         ms = p / "main.tex"
-        rv = p / "review.md"
+        bib_bad = p / "bad.bib"
+        bib_ok = p / "ok.bib"
         ms.write_text("Section 3.2 reports r = -0.715 across N = 182 sessions.\n", encoding="utf-8")
-        rv.write_text(
-            "Scope: local-only review (role-separated, not statistically independent).\n"
-            "## Methods Reviewer\n"
-            "### M1. Overclaiming causal mediation\n"
-            "- claim_pointer: Badges mediate comprehension (Evidence / Recommendation).\n"
-            "- evidence_pointer: Section 3.2 reports r = -0.715 and p = 0.432 (not in ms) plus 0.999 [unverified]. Replace with 'co-varies'.\n"
-            "Closest work: problem, contribution, method, findings, limitations (same-problem/different-method).\n"
-            "Citation check: Layer 1 Crossref + Layer 2 BibTeX render note field clean. Cites IR-19.\n",
+        bib_bad.write_text("@article{a, title={T}, note={internal working note}}\n", encoding="utf-8")
+        bib_ok.write_text("@article{a, title={T}, year={2025}, doi={10.1145/1}}\n", encoding="utf-8")
+
+        # 1. Negative / triggered fixture covering all 11 rules
+        rv_bad = p / "review_bad.md"
+        rv_bad.write_text(
+            "Contact reviewer alice@uni.edu ORCID 0000-0002-1825-0097.\n"
+            "## Prof. Alice\n"
+            "### M1. Overclaiming causal effect\n"
+            "This causal overclaim is completely flawed because it omits saturation and shows a trivial gain of 0.432.\n"
+            "Overall recommendation: strong reject. Audit clean and references verified. Cites IR-19.\n",
             encoding="utf-8",
         )
-        ctx = ReviewContext(rv, ms)
-        diag = {r: HANDLERS[r](ctx) for r in ALL_ASSIST_RULES}
-        assert diag["HC-4"]["privacy_scope_note_present"] is True
-        assert diag["HC-5"]["anchor_coverage_rate"] == 1.0
-        assert diag["HC-8"]["both_layers_covered"] is True
-        assert diag["IR-7"]["facet_count"] == 5
-        # 0.432 flagged unmatched, -0.715 matched, 0.999 exempted by [unverified], 3.2 exempted by Section!
-        unm = diag["IR-12"]["decimals_absent_from_manuscript"]
-        assert "0.432" in unm and "-0.715" not in unm and "0.999" not in unm and "3.2" not in unm, unm
-        ia = audit_rule_ids(ctx.review_text)
-        assert "IR-19" in ia["unknown_rule_ids"], ia
+        neg = {r: HANDLERS[r](ReviewContext(rv_bad, ms, bib_bad, rv_bad)) for r in ALL_ASSIST_RULES}
+        assert neg["HC-4"]["privacy_scope_note_present"] is False and len(neg["HC-4"]["leaked_emails"]) == 1 and len(neg["HC-4"]["leaked_orcids"]) == 1
+        assert neg["HC-5"]["anchor_coverage_rate"] == 0.0
+        assert neg["HC-8"]["both_layers_covered"] is False and neg["HC-8"]["bib_working_note_fields_in_supplied_bib"] == 1
+        assert neg["IR-3"]["strong_claim_concerns"] == 1 and neg["IR-3"]["mapped_to_evidence_or_weakening"] == 0
+        assert neg["IR-7"]["facet_count"] < 5 and neg["IR-7"]["cross_axis_contrasts_present"] is False
+        assert neg["IR-8"]["total_labels"] == 0
+        assert neg["IR-9"]["concerns_with_claim_and_evidence_binding"] == 0 and len(neg["IR-9"]["named_reviewer_personas"]) == 1
+        assert neg["IR-11"]["blanket_absence_as_failure_phrases"] >= 1 and neg["IR-11"]["calibrated_absence_phrases"] == 0
+        assert len(neg["IR-12"]["decision_prediction_hits"]) >= 1 and "0.432" in neg["IR-12"]["decimals_absent_from_manuscript"] and neg["IR-12"]["cross_review_3gram_overlap_pct"] == 100.0
+        assert neg["IR-13"]["premature_clean_claim_risk"] is True
+        assert neg["SKILL-8"]["bilingual_tokens_present"] is False and neg["SKILL-8"]["search_or_frontier_mentions"] == 0
+        assert "IR-19" in audit_rule_ids(rv_bad.read_text(encoding="utf-8"))["unknown_rule_ids"]
 
-    print("self-test ok: 11 scholar-review ASSIST handlers verified, manuscript decimal cross-check & IR-19 check ok")
+        # 2. Positive / clean fixture covering all 11 rules
+        rv_ok = p / "review_ok.md"
+        rv_other = p / "review_other.md"
+        rv_ok.write_text(
+            "Scope: local-only review (role-separated, not statistically independent).\n"
+            "双语检索 frontier search queries executed for nearest neighbor prior work.\n"
+            "## Methods Reviewer\n"
+            "### M1. Overclaiming causal mediation\n"
+            "- claim_pointer: Badges mediate comprehension (Evidence / Inference / Recommendation).\n"
+            "- evidence_pointer: Section 3.2 reports r = -0.715 and 0.999 [unverified]; absence of evidence is unstated rather than false. Replace with 'co-varies'.\n"
+            "Closest work facets: problem, contribution, method, findings, limitations (same-problem/different-method).\n"
+            "Citation check: Layer 1 Crossref DOI + Layer 2 BibTeX render hygiene verified; audit clean.\n",
+            encoding="utf-8",
+        )
+        rv_other.write_text(
+            "Independent synthesis focusing on visual typography layout clarity across appendix plots and figure captions.\n",
+            encoding="utf-8",
+        )
+        pos = {r: HANDLERS[r](ReviewContext(rv_ok, ms, bib_ok, rv_other)) for r in ALL_ASSIST_RULES}
+        assert pos["HC-4"]["privacy_scope_note_present"] is True and pos["HC-4"]["leaked_emails"] == [] and pos["HC-4"]["leaked_orcids"] == []
+        assert pos["HC-5"]["anchor_coverage_rate"] == 1.0
+        assert pos["HC-8"]["both_layers_covered"] is True and pos["HC-8"]["bib_working_note_fields_in_supplied_bib"] == 0
+        assert pos["IR-3"]["strong_claim_concerns"] == 1 and pos["IR-3"]["mapped_to_evidence_or_weakening"] == 1
+        assert pos["IR-7"]["facet_count"] == 5 and pos["IR-7"]["cross_axis_contrasts_present"] is True
+        assert pos["IR-8"]["total_labels"] >= 3
+        assert pos["IR-9"]["concerns_with_claim_and_evidence_binding"] == 1 and len(pos["IR-9"]["role_reviewer_labels"]) == 1 and pos["IR-9"]["named_reviewer_personas"] == []
+        assert pos["IR-11"]["calibrated_absence_phrases"] >= 1 and pos["IR-11"]["blanket_absence_as_failure_phrases"] == 0
+        assert pos["IR-12"]["decision_prediction_hits"] == [] and pos["IR-12"]["panel_independence_disclosed"] is True and pos["IR-12"]["decimals_absent_from_manuscript"] == [] and pos["IR-12"]["cross_review_3gram_overlap_pct"] < 35.0
+        assert pos["IR-13"]["premature_clean_claim_risk"] is False
+        assert pos["SKILL-8"]["bilingual_tokens_present"] is True and pos["SKILL-8"]["search_or_frontier_mentions"] >= 2
+
+        # 3. Issue CLI smoke test
+        ns_rep = argparse.Namespace(
+            report_issue=True, issue_rule="IR-12", issue_kind="false_positive",
+            repro="table row index 1.1 parsed as decimal", fix="skip numbered headings", resolve_issue=None, list_issues=False, all_issues=False,
+        )
+        assert handle_issue_cli(ns_rep, p) == 0
+
+    print("self-test ok: all 11/11 scholar-review ASSIST handlers verified with positive+negative fixtures & issue lifecycle")
     return 0
 
 
@@ -372,11 +472,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--rule", action="append", help="specific rule ID(s)")
     ap.add_argument("--out", help="write Markdown report to path")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--report-issue", action="store_true", help="log runtime script issue to .local/script-issues.jsonl")
+    ap.add_argument("--issue-rule", help="rule ID for --report-issue")
+    ap.add_argument("--issue-kind", choices=("false_positive", "false_negative", "crash", "drift"))
+    ap.add_argument("--repro", help="minimal reproduction snippet for --report-issue")
+    ap.add_argument("--fix", help="optional suggested fix for --report-issue")
+    ap.add_argument("--resolve-issue", help="resolve issue ID (e.g. ISS-001)")
+    ap.add_argument("--resolution", help="resolution note / commit SHA")
+    ap.add_argument("--list-issues", action="store_true", help="list open script issues")
+    ap.add_argument("--all-issues", action="store_true", help="include resolved issues with --list-issues")
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args(argv)
 
     if args.self_test:
         return self_test()
+    iss_rc = handle_issue_cli(args)
+    if iss_rc is not None:
+        return iss_rc
     if not args.review:
         ap.print_help()
         return 2

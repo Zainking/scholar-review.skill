@@ -80,7 +80,7 @@ from three review traditions; they override habit and flourish when they conflic
 |---|---|---|
 | `HC-4` | ASSIST (`exit 0`) | `scripts/assist_review.py#HC-4` — local/external privacy scope line & PII/email/ORCID redaction scan |
 | `HC-5` | ASSIST (`exit 0`) | `scripts/assist_review.py#HC-5` — per-concern manuscript section/figure/table/page/quote anchor ratio |
-| `HC-8` / `IR-13` | GATE + ASSIST | `scripts/manuscript_audit.py --strict --bib` (Stage 1 gate) + `scripts/assist_review.py#IR-13` (Stage 6 two-layer coverage check) |
+| `HC-8` / `IR-13` | GATE + ASSIST | `scripts/manuscript_audit.py --strict --bib` (Stage 1 gate) + `scripts/assist_review.py#HC-8` + `scripts/assist_review.py#IR-13` (Stage 6 two-layer coverage check) |
 | `IR-3` | ASSIST (`exit 0`) | `scripts/assist_review.py#IR-3` — strong-claim critiques mapped to evidence/citation/weakening |
 | `IR-7` | ASSIST (`exit 0`) | `scripts/assist_review.py#IR-7` — 5-facet closest-work comparison & same/different problem-method contrasts |
 | `IR-8` | ASSIST (`exit 0`) | `scripts/assist_review.py#IR-8` — `Evidence` / `Inference` / `Recommendation` epistemic tag distribution |
@@ -88,6 +88,11 @@ from three review traditions; they override habit and flourish when they conflic
 | `IR-11` | ASSIST (`exit 0`) | `scripts/assist_review.py#IR-11` — absence-vs-failure wording calibration |
 | `IR-12` | ASSIST (`exit 0`) | `scripts/assist_review.py#IR-12` — review-to-manuscript decimal cross-check, no acceptance/score prediction, panel independence note, `<35%` sibling-review overlap |
 | `SKILL-8` | ASSIST (`exit 0`) | `scripts/assist_review.py#SKILL-8` — bilingual & meaning-preserving frontier search query markers |
+
+### Script lifecycle (增 / 改 / 删 / 查)
+- **增 (Create)**: When a new confirmed `HC-*` / `IR-*` rule enters this file, check the 3-question funnel (formally measurable without semantic judgement → zero-exception `GATE` vs LLM blind-spot `ASSIST`, else `HUMAN`). Every new `ASSIST` rule requires `@register("<ID>")` + `neg["<ID>"]` & `pos["<ID>"]` assertions in `scripts/assist_review.py --self-test` + a row in the table above.
+- **改 (Runtime reporting vs maintenance)**: Never edit `manuscript_audit.py` or `assist_review.py` mid-review. Log `ASSIST` false positives/crashes via `python3 scripts/assist_review.py --report-issue --issue-rule <ID> --issue-kind <false_positive|false_negative|crash|drift> --repro "<snippet>"` (writes gitignored `.local/script-issues.jsonl`) and surface open tickets (`--list-issues`) in 1 line at handoff; stop and ask the user if a `GATE` misfires.
+- **删 & 查 (Delete & Query)**: Unbind and physically delete `@register("<ID>")` when retiring a rule or when `>= 2` `false_positive` tickets trigger an `ASSIST` → `HUMAN` downgrade. Verify bijection via `assist_review.py --self-test` or `idea2paper/scripts/script_lifecycle.py audit`.
 
 ## Prohibited moves (all sources agree)
 
