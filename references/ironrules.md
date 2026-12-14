@@ -74,6 +74,21 @@ from three review traditions; they override habit and flourish when they conflic
     [source: 2026-12-05 wav-waiting bib-note leak — elsarticle-num.bst appended
     six internal `note` fields onto journal names; two full reviews missed it]
 
+## Script bindings (GATE vs ASSIST)
+
+| Rule ID | Mode | Bound script & check |
+|---|---|---|
+| `HC-4` | ASSIST (`exit 0`) | `scripts/assist_review.py#HC-4` — local/external privacy scope line & PII/email/ORCID redaction scan |
+| `HC-5` | ASSIST (`exit 0`) | `scripts/assist_review.py#HC-5` — per-concern manuscript section/figure/table/page/quote anchor ratio |
+| `HC-8` / `IR-13` | GATE + ASSIST | `scripts/manuscript_audit.py --strict --bib` (Stage 1 gate) + `scripts/assist_review.py#IR-13` (Stage 6 two-layer coverage check) |
+| `IR-3` | ASSIST (`exit 0`) | `scripts/assist_review.py#IR-3` — strong-claim critiques mapped to evidence/citation/weakening |
+| `IR-7` | ASSIST (`exit 0`) | `scripts/assist_review.py#IR-7` — 5-facet closest-work comparison & same/different problem-method contrasts |
+| `IR-8` | ASSIST (`exit 0`) | `scripts/assist_review.py#IR-8` — `Evidence` / `Inference` / `Recommendation` epistemic tag distribution |
+| `IR-9` / `IR-10` | ASSIST (`exit 0`) | `scripts/assist_review.py#IR-9` — inline `claim_pointer` + `evidence_pointer` pairing & role-only reviewer headings |
+| `IR-11` | ASSIST (`exit 0`) | `scripts/assist_review.py#IR-11` — absence-vs-failure wording calibration |
+| `IR-12` | ASSIST (`exit 0`) | `scripts/assist_review.py#IR-12` — review-to-manuscript decimal cross-check, no acceptance/score prediction, panel independence note, `<35%` sibling-review overlap |
+| `SKILL-8` | ASSIST (`exit 0`) | `scripts/assist_review.py#SKILL-8` — bilingual & meaning-preserving frontier search query markers |
+
 ## Prohibited moves (all sources agree)
 
 - Inventing faults to fill a quota; assuming a paper deserves rejection.

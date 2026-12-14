@@ -94,10 +94,13 @@ dependent critiques. Check that each material weakness has traceable evidence.
 
 ## Stage 6 — Silent QA → deliver
 
-Run the silent adversarial checklist (IR-12) and the bounded revision
-band. Then write exactly one Markdown deliverable per `output-contract.md`.
-Internal checks, claim–evidence dumps, coverage notes, and decision hints never
-enter the file — report them in chat only if the user asks.
+Write the draft Markdown deliverable per `output-contract.md`, then run the bound quantitative assistant (`exit 0`, local-only) before presenting it:
+
+```bash
+python3 scripts/assist_review.py --review <review.md> --manuscript <manuscript> [--bib <*.bib>] [--other-review <prev.md>]
+```
+
+Review its measurements for the silent adversarial checklist (`IR-12`: zero acceptance/score predictions, every decimal in the review matched in `<manuscript>` or marked `[unverified]`, panel independence disclosed, sibling overlap `<35%`), inline `claim_pointer` + `evidence_pointer` coverage (`HC-5`/`IR-9`), 5-facet closest-work contrasts (`IR-7`), and two-layer citation status (`HC-8`/`IR-13`). Fix any genuine defect in `<review.md>` — internal QA metrics, claim–evidence dumps, coverage notes, and decision hints never enter the deliverable itself (report them in chat only if the user asks).
 
 ## Failure handling
 

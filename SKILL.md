@@ -153,7 +153,7 @@ Full review runs six stages (details in `workflow.md`):
 3. **Claim–evidence** — four-axis separation, contribution contracts, inline anchors
 4. **Panel** — role-separated reviewers, preserve disagreement, no averaging
 5. **Verify** — citation identity/publication/support checks (layer 1; layer 2 render hygiene already gated in Preflight)
-6. **Silent QA → deliver** — one Markdown file
+6. **Silent QA → deliver** — run `python3 scripts/assist_review.py --review <review.md> --manuscript <manuscript> [--bib <refs.bib>]` (non-blocking quantitative diagnostics for `HC-4/5/8`, `IR-3/7/8/9/11/12/13`, `SKILL-8`, and rule-ID audit; `exit 0`), verify any flagged unmatched manuscript decimals or missing anchors, then deliver one Markdown file
 
 ## Deliverable
 
