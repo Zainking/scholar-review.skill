@@ -468,7 +468,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--review", help="path to review Markdown deliverable")
     ap.add_argument("--manuscript", help="optional path to target manuscript (.tex/.md)")
     ap.add_argument("--bib", help="optional path to .bib file")
-    ap.add_argument("--other-review", help="optional second review Markdown to measure overlap (<35%)")
+    ap.add_argument("--other-review", help="optional second review Markdown to measure overlap (<35%%)")
     ap.add_argument("--rule", action="append", help="specific rule ID(s)")
     ap.add_argument("--out", help="write Markdown report to path")
     ap.add_argument("--json", action="store_true")
