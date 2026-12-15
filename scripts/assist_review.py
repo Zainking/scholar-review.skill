@@ -381,7 +381,7 @@ def handle_issue_cli(args: argparse.Namespace, skill_dir: Path = SKILL_DIR) -> i
 
 def self_test() -> int:
     missing = [r for r in ALL_ASSIST_RULES if r not in HANDLERS]
-    assert not missing and len(HANDLERS) == 11, (missing, len(HANDLERS))
+    assert not missing and len(HANDLERS) >= len(ALL_ASSIST_RULES), (missing, len(HANDLERS))
 
     ir_p = SKILL_DIR / "references" / "ironrules.md"
     if ir_p.is_file():
@@ -504,7 +504,7 @@ def main(argv: list[str] | None = None) -> int:
         Path(args.bib).resolve() if args.bib else None,
         Path(args.other_review).resolve() if args.other_review else None,
     )
-    wanted = list(ALL_ASSIST_RULES)
+    wanted = list(dict.fromkeys(list(ALL_ASSIST_RULES) + list(HANDLERS.keys())))
     if args.rule:
         wanted = [r.strip().upper() for item in args.rule for r in item.split(",") if r.strip()]
 

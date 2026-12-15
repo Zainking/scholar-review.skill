@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 import zipfile
 from collections import Counter
 from pathlib import Path
@@ -807,9 +808,16 @@ def main() -> int:
         return self_test()
     if args.manuscript is None:
         parser.error("the following arguments are required: manuscript (or pass --self-test)")
+    if not args.manuscript.is_file():
+        print(f"error: manuscript file not found: {args.manuscript}", file=sys.stderr)
+        return 2
     if args.max_excerpts < 1:
         raise SystemExit("--max-excerpts must be at least 1")
-    raw = read_manuscript(args.manuscript)
+    try:
+        raw = read_manuscript(args.manuscript)
+    except (OSError, ValueError, zipfile.BadZipFile) as exc:
+        print(f"error: cannot read manuscript {args.manuscript}: {exc}", file=sys.stderr)
+        return 2
     semantic_raw = (
         expand_latex_inputs(args.manuscript) if args.manuscript.suffix.lower() == ".tex" else None
     )
